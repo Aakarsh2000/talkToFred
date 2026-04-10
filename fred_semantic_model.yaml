@@ -1,0 +1,202 @@
+name: fred_financial_model
+description: >
+  Federal Reserve Economic Data (FRED) semantic model covering interest rates,
+  inflation, unemployment, treasury yields, and recession indicators.
+  Data sourced from the Federal Reserve Bank of St. Louis via Snowflake Marketplace.
+
+tables:
+  - name: FRED_OBSERVATIONS
+    description: >
+      Time-series observations for all FRED economic indicators. Each row is one
+      data point for one indicator on one date.
+    base_table:
+      database: FRED__FEDERAL_RESERVE_ECONOMIC_DATA_SERIES_OBSERVATIONS
+      schema: FRED
+      table: FRED_SERIES_OBSERVATIONS_VW
+
+    dimensions:
+      - name: series_id
+        description: Unique identifier for the economic series (e.g. DFF, CPIAUCSL)
+        expr: SERIES_ID
+        data_type: TEXT
+        synonyms:
+          - indicator code
+          - series code
+          - fred id
+
+      - name: series_name
+        description: Full name of the economic indicator
+        expr: SERIES_NAME
+        data_type: TEXT
+        synonyms:
+          - indicator name
+          - indicator
+          - economic series
+          - metric name
+
+      - name: units
+        description: Unit of measurement (Percent, Millions of Dollars, Index, etc.)
+        expr: UNITS
+        data_type: TEXT
+
+      - name: frequency
+        description: How often data is recorded - Daily, Monthly, Quarterly
+        expr: FREQUENCY
+        data_type: TEXT
+
+    time_dimensions:
+      - name: date
+        expr: DATE
+        data_type: DATE
+        description: Date of the economic observation
+        synonyms:
+          - time
+          - observation date
+          - as of date
+
+    measures:
+      - name: value
+        description: The numeric value of the economic indicator on the given date
+        expr: VALUE
+        data_type: NUMBER
+        default_aggregation: avg
+        synonyms:
+          - rate
+          - reading
+          - level
+          - amount
+          - figure
+
+      - name: latest_value
+        description: Most recent value of the indicator
+        expr: VALUE
+        data_type: NUMBER
+        default_aggregation: max
+
+    filters:
+      - name: federal_funds_rate
+        description: Filter to Federal Funds Effective Rate only
+        expr: SERIES_ID = 'DFF'
+
+      - name: inflation_cpi
+        description: Filter to CPI inflation data only
+        expr: SERIES_ID = 'CPIAUCSL'
+
+      - name: unemployment
+        description: Filter to unemployment rate only
+        expr: SERIES_ID = 'UNRATE'
+
+      - name: ten_year_yield
+        description: Filter to 10-Year Treasury Yield
+        expr: SERIES_ID = 'DGS10'
+
+      - name: yield_spread
+        description: Filter to 10Y-2Y yield curve spread
+        expr: SERIES_ID = 'T10Y2Y'
+
+      - name: mortgage_rate
+        description: Filter to 30-year mortgage rate
+        expr: SERIES_ID = 'MORTGAGE30US'
+
+      - name: recession_indicator
+        description: Filter to US recession indicator (1 = recession, 0 = expansion)
+        expr: SERIES_ID = 'USRECD'
+
+  - name: EXCHANGE_RATES
+    description: >
+      Daily foreign exchange rates for 100+ currencies vs USD, from 2004 to present.
+    base_table:
+      database: FEDERAL_EXCHANGE_RATES
+      schema: INSIGHTS
+      table: FOREIGN_EXCHANGE_RATE
+
+    dimensions: []
+
+    time_dimensions:
+      - name: date
+        expr: TIME
+        data_type: DATE
+        description: Date of the exchange rate observation
+
+    measures:
+      - name: usd_to_eur
+        description: EUR per 1 USD
+        expr: EURO_AREA_EURO
+        data_type: NUMBER
+        default_aggregation: avg
+
+      - name: usd_to_gbp
+        description: GBP per 1 USD
+        expr: UNITED_KINGDOM_POUND
+        data_type: NUMBER
+        default_aggregation: avg
+
+      - name: usd_to_jpy
+        description: JPY per 1 USD
+        expr: JAPAN_YEN
+        data_type: NUMBER
+        default_aggregation: avg
+
+      - name: usd_to_cny
+        description: CNY per 1 USD
+        expr: CHINA_YUAN
+        data_type: NUMBER
+        default_aggregation: avg
+
+      - name: usd_to_cad
+        description: CAD per 1 USD
+        expr: CANADIAN_DOLLAR
+        data_type: NUMBER
+        default_aggregation: avg
+
+      - name: usd_to_inr
+        description: INR per 1 USD
+        expr: INDIAN_RUPEE
+        data_type: NUMBER
+        default_aggregation: avg
+
+verified_queries:
+  - name: current_federal_funds_rate
+    question: What is the current Federal Funds Rate?
+    sql: |
+      SELECT date, value, units
+      FROM __FRED_OBSERVATIONS
+      WHERE series_id = 'DFF'
+      ORDER BY date DESC
+      LIMIT 1
+
+  - name: inflation_trend_2020
+    question: How has inflation changed since 2020?
+    sql: |
+      SELECT date, value, units
+      FROM __FRED_OBSERVATIONS
+      WHERE series_id = 'CPIAUCSL'
+        AND date >= '2020-01-01'
+      ORDER BY date ASC
+
+  - name: yield_curve_2025
+    question: Show the yield curve spread trend in 2025
+    sql: |
+      SELECT date, value
+      FROM __FRED_OBSERVATIONS
+      WHERE series_id = 'T10Y2Y'
+        AND date >= '2025-01-01'
+      ORDER BY date ASC
+
+  - name: fed_vs_mortgage
+    question: Compare mortgage rates vs Fed Funds Rate over the last 5 years
+    sql: |
+      SELECT date, series_name, value
+      FROM __FRED_OBSERVATIONS
+      WHERE series_id IN ('DFF', 'MORTGAGE30US')
+        AND date >= DATEADD(YEAR, -5, CURRENT_DATE())
+      ORDER BY date ASC, series_id
+
+  - name: recession_periods
+    question: When were the US recession periods?
+    sql: |
+      SELECT date, value
+      FROM __FRED_OBSERVATIONS
+      WHERE series_id = 'USRECD'
+        AND value = 1
+      ORDER BY date ASC
